@@ -2,7 +2,7 @@
  * One-time bootstrap: create active Nepal FY and link existing transactions.
  * Run: npx tsx scripts/bootstrap-fiscal-year.ts
  */
-import { PrismaClient, FiscalYearStatus } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import {
     getFiscalYearBounds,
     getCurrentNepalFyStartYear,
@@ -13,7 +13,7 @@ const db = new PrismaClient();
 
 async function main() {
     let active = await db.financialYear.findFirst({
-        where: { status: FiscalYearStatus.OPEN },
+        where: { status: "OPEN" },
     });
 
     if (!active) {
@@ -28,7 +28,7 @@ async function main() {
                 endDateAD: bounds.endDateAD,
                 startDateBS: bounds.startDateBS,
                 endDateBS: bounds.endDateBS,
-                status: FiscalYearStatus.OPEN,
+                status: "OPEN",
                 nextBillSeq: 1,
                 nextReceiptSeq: 1,
             },
@@ -57,7 +57,7 @@ async function main() {
                     endDateAD: bounds.endDateAD,
                     startDateBS: bounds.startDateBS,
                     endDateBS: bounds.endDateBS,
-                    status: FiscalYearStatus.CLOSED,
+                    status: "CLOSED",
                     nextBillSeq: 1,
                     nextReceiptSeq: 1,
                 },

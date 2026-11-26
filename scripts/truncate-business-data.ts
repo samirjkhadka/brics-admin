@@ -2,7 +2,7 @@
  * Remove all business data; keep User accounts.
  * Run: npm run db:truncate -- --confirm
  */
-import { PrismaClient, FiscalYearStatus } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import {
     getFiscalYearBounds,
     getCurrentNepalFyStartYear,
@@ -47,7 +47,7 @@ async function main() {
             endDateAD: bounds.endDateAD,
             startDateBS: bounds.startDateBS,
             endDateBS: bounds.endDateBS,
-            status: FiscalYearStatus.OPEN,
+            status: "OPEN",
             nextBillSeq: 1,
             nextReceiptSeq: 1,
             billNoFormat: DEFAULT_BILL_FORMAT,

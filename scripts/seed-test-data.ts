@@ -1,4 +1,4 @@
-import { PrismaClient, PaymentMethod } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
@@ -17,7 +17,7 @@ async function main() {
             exemptAmount: 3500,
             taxableAmount: 61946.9,
             vatAmount: 8053.1,
-            receivedStatus: PaymentMethod.BANK,
+            receivedStatus: "BANK",
             travelDate: new Date(),
             contactNo: "9876543210",
             partyVatNo: "600000000",
