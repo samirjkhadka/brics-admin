@@ -16,7 +16,7 @@ export default async function BalanceConfirmationPrintPage({
     const fiscalYear = await db.financialYear.findUnique({ where: { id: fy } });
     if (!fiscalYear) notFound();
 
-    const lines = await getPartyLedgerLines(fy, decodeURIComponent(party));
+    const lines = await getPartyLedgerLines(fy, party);
     const closing = lines.length ? lines[lines.length - 1].balance : 0;
 
     return (
@@ -31,7 +31,7 @@ export default async function BalanceConfirmationPrintPage({
                     <p className="text-sm mt-2">Financial Year: {fiscalYear.label}</p>
                 </div>
                 <p className="mb-6">
-                    To: <strong>{decodeURIComponent(party)}</strong>
+                    To: <strong>{party}</strong>
                 </p>
                 <p className="text-sm mb-6 leading-relaxed">
                     This is to confirm your account balance with BRICS World Travel for the financial year{" "}

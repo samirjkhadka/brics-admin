@@ -91,11 +91,11 @@ export default async function TransactionsListPage({
             <TransactionsTableClient
                 initialData={JSON.parse(JSON.stringify(serialized))}
                 canEdit={canEdit}
-                initialSectorFilter={sector ? decodeURIComponent(sector) : ""}
-                initialPurchaseFromFilter={purchaseFrom ? decodeURIComponent(purchaseFrom) : ""}
-                initialPartyFilter={party ? decodeURIComponent(party) : ""}
-                initialSearchTerm={search ? decodeURIComponent(search) : ""}
-                initialTravelDate={travelDate ? decodeURIComponent(travelDate) : ""}
+                initialSectorFilter={sector ? sector : ""}
+                initialPurchaseFromFilter={purchaseFrom ? purchaseFrom : ""}
+                initialPartyFilter={party ? party : ""}
+                initialSearchTerm={search ? search : ""}
+                initialTravelDate={travelDate ? travelDate : ""}
             />
         </div>
     );

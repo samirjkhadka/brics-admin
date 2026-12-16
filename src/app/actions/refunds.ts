@@ -2,7 +2,7 @@
 
 import db from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { Role } from "@prisma/client";
+import { RefundType, Role } from "@prisma/client";
 import { requireRole } from "@/lib/auth/session";
 import { publicErrorMessage } from "@/lib/security/sanitize-error";
 import { writeAuditLog } from "@/lib/audit/log";
@@ -67,8 +67,18 @@ export async function createRefund(transactionId: string, formData: unknown) {
         if (customerCashAmount > parsed.data.customerRefundAmount + 0.01) {
             return { success: false, error: "Cash refund cannot exceed customer refund amount" };
         }
+        if (customerCashAmount > 0 && !parsed.data.paymentMethod) {
+            return {
+                success: false,
+                error: "Payment method is required when cash is refunded to customer",
+            };
+        }
 
-        const supplierCreditAmount = parsed.data.supplierCreditAmount ?? 0;
+        // A customer-only refund never carries a supplier credit.
+        const supplierCreditAmount =
+            parsed.data.refundType === RefundType.CUSTOMER_AND_SUPPLIER
+                ? parsed.data.supplierCreditAmount ?? 0
+                : 0;
         if (supplierCreditAmount > 0) {
             const maxSupplier = remainingSupplierCredit(purchaseAmount, prior.supplierCredit);
             if (supplierCreditAmount > maxSupplier + 0.01) {
@@ -90,7 +100,10 @@ export async function createRefund(transactionId: string, formData: unknown) {
                 customerRefundAmount: toDecimal(parsed.data.customerRefundAmount),
                 customerCashAmount: toDecimal(customerCashAmount),
                 supplierCreditAmount: toDecimal(supplierCreditAmount),
-                supplierCreditNoteNo: parsed.data.supplierCreditNoteNo?.trim() || null,
+                supplierCreditNoteNo:
+                    supplierCreditAmount > 0
+                        ? parsed.data.supplierCreditNoteNo?.trim() || null
+                        : null,
                 refundDateAD,
                 refundDateBS,
                 paymentMethod: customerCashAmount > 0 ? parsed.data.paymentMethod : null,

@@ -109,6 +109,25 @@ async function validateFiscalYearForCreate(salesDate: string) {
     return { ok: true as const, fy };
 }
 
+/** Voided bills keep their number for the audit trail; closed-FY bills are frozen. */
+async function findUndeletable(ids: string[]): Promise<string | null> {
+    const rows = await db.transaction.findMany({
+        where: { id: { in: ids } },
+        select: { salesBillNo: true, isVoided: true, fiscalYear: { select: { status: true } } },
+    });
+    const voided = rows.filter((r) => r.isVoided).map((r) => r.salesBillNo);
+    if (voided.length) {
+        return `Voided bills cannot be deleted: ${voided.slice(0, 5).join(", ")}${voided.length > 5 ? "…" : ""}`;
+    }
+    const closed = rows
+        .filter((r) => r.fiscalYear?.status === FiscalYearStatus.CLOSED)
+        .map((r) => r.salesBillNo);
+    if (closed.length) {
+        return `Bills in a closed financial year cannot be deleted: ${closed.slice(0, 5).join(", ")}${closed.length > 5 ? "…" : ""}`;
+    }
+    return null;
+}
+
 export async function checkDuplicateBillNo(salesBillNo: string, excludeId?: string) {
     const auth = await requireRole([Role.SUPERADMIN, Role.ADMIN]);
     if (!auth.ok) return { success: false, error: auth.error };
@@ -292,6 +311,9 @@ export async function deleteTransaction(id: string) {
     if (!auth.ok) return { success: false, error: auth.error };
 
     try {
+        const blocked = await findUndeletable([id]);
+        if (blocked) return { success: false, error: blocked };
+
         await db.transaction.delete({ where: { id } });
 
         await writeAuditLog({
@@ -407,6 +429,9 @@ export async function bulkDeleteTransactions(formData: unknown) {
         if (transactions.length !== targetIds.length) {
             return { success: false, error: "One or more transactions not found" };
         }
+
+        const blocked = await findUndeletable(targetIds);
+        if (blocked) return { success: false, error: blocked };
 
         await db.transaction.deleteMany({ where: { id: { in: targetIds } } });
 

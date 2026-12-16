@@ -24,10 +24,13 @@ export const partnerSchema = z
         remarks: z.string().optional().nullable(),
         isActive: z.boolean().default(true),
     })
+    // Fields left out of the input stay undefined so an update keeps the stored value
+    // (Prisma ignores undefined); a create falls back to the DB default ("Pending").
     .transform((data) => ({
         ...data,
-        bankName: data.bankName?.trim() || "Pending",
-        accountNumber: data.accountNumber?.trim() || "Pending",
+        bankName: data.bankName === undefined ? undefined : data.bankName?.trim() || "Pending",
+        accountNumber:
+            data.accountNumber === undefined ? undefined : data.accountNumber?.trim() || "Pending",
     }));
 
 export type PartnerInput = z.infer<typeof partnerSchema>;

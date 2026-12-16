@@ -71,6 +71,18 @@ export const createBookingSchema = z
             });
         }
 
+        const totalSales =
+            data.billingMode === "SINGLE"
+                ? data.salesAmount
+                : data.purchaseLegs.reduce((s, l) => s + (l.salesAmount ?? 0), 0);
+        if ((data.amountReceived ?? 0) > totalSales + 0.01) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Amount received cannot exceed the total sales amount",
+                path: ["amountReceived"],
+            });
+        }
+
         if (data.billingMode === "SINGLE") {
             if (data.salesAmount < data.exemptAmount) {
                 ctx.addIssue({
@@ -110,6 +122,13 @@ export const createBookingSchema = z
                         code: z.ZodIssueCode.custom,
                         message: "Sales amount is required for each leg",
                         path: ["purchaseLegs", i, "salesAmount"],
+                    });
+                }
+                if ((leg.exemptAmount ?? 0) > (leg.salesAmount ?? 0)) {
+                    ctx.addIssue({
+                        code: z.ZodIssueCode.custom,
+                        message: "Exempt amount cannot exceed the leg's sales amount",
+                        path: ["purchaseLegs", i, "exemptAmount"],
                     });
                 }
             }

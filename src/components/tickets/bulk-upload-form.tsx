@@ -74,7 +74,10 @@ export default function BulkUploadForm() {
             });
 
             if (!res.success) {
-                uploadErrors.push({ row: i + 2, message: res.error || "Upload failed" });
+                uploadErrors.push({
+                    row: preview.validRowNumbers[i] ?? i + 2,
+                    message: res.error || "Upload failed",
+                });
             } else {
                 created += res.created || 0;
                 if (res.errors?.length) uploadErrors.push(...res.errors);

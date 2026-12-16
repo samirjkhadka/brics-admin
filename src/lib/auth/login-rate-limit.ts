@@ -17,7 +17,8 @@ export function checkLoginRateLimit(
     const entry = attempts.get(key);
 
     if (!entry || now > entry.resetAt) {
-        attempts.set(key, { count: 1, resetAt: now + WINDOW_MS });
+        // Expired window: forget it. Only failures (recordFailedLogin) count toward the limit.
+        if (entry) attempts.delete(key);
         return { ok: true };
     }
 
@@ -25,7 +26,6 @@ export function checkLoginRateLimit(
         return { ok: false, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
     }
 
-    entry.count += 1;
     return { ok: true };
 }
 

@@ -33,6 +33,10 @@ export default async function EditPartnerPage({
                         address: partner.address || "",
                         remarks: partner.remarks || "",
                         isActive: partner.isActive,
+                        bankName: partner.bankName,
+                        accountNumber: partner.accountNumber,
+                        accountHolderName: partner.accountHolderName || "",
+                        branch: partner.branch || "",
                     }}
                 />
             </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Pencil, Ban, BookOpen, Trash2 } from "lucide-react";
 import { bulkDeletePartners, deactivatePartner, deletePartner } from "@/app/actions/partners";
@@ -21,7 +21,13 @@ type PartnerRow = {
 
 export default function PartnersTable({ partners }: { partners: PartnerRow[] }) {
     const router = useRouter();
-    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+    const [rawSelectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+    // Only rows currently listed count as selected, so a selection made under another
+    // ?type= filter can't be bulk-deleted unseen.
+    const selectedIds = useMemo(() => {
+        const visible = new Set(partners.map((p) => p.id));
+        return new Set([...rawSelectedIds].filter((id) => visible.has(id)));
+    }, [rawSelectedIds, partners]);
 
     const toggleOne = (id: string) => {
         setSelectedIds((prev) => {

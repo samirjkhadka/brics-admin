@@ -2,7 +2,7 @@ import db from "@/lib/db";
 import { DollarSign, FileCheck, TrendingUp, Plane } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { startOfMonth, endOfMonth, subMonths, format } from "date-fns";
+import { startOfMonth, endOfMonth, startOfDay, subMonths, format } from "date-fns";
 import { formatNPR } from "@/lib/utils/format-currency";
 import { formatPassengerNames } from "@/lib/utils/parse-passengers";
 import { getFiscalYearMonthlyTrends } from "@/lib/dashboard/trends";
@@ -68,8 +68,11 @@ export default async function DashboardPage({
     const lastPurchase = Number(lastStats._sum.purchaseAmount || 0);
     const lastProfit = lastSales - lastPurchase;
 
-    const salesTrend = lastSales === 0 ? 100 : ((currentSales - lastSales) / lastSales) * 100;
-    const profitTrend = lastProfit === 0 ? 100 : ((currentProfit - lastProfit) / lastProfit) * 100;
+    // Divide by |last| so a move from a loss to a profit reads as an increase; 0 → 0 is no change.
+    const percentChange = (current: number, last: number) =>
+        last === 0 ? (current === 0 ? 0 : 100) : ((current - last) / Math.abs(last)) * 100;
+    const salesTrend = percentChange(currentSales, lastSales);
+    const profitTrend = percentChange(currentProfit, lastProfit);
 
     const currentMonthLabel = format(now, "MMMM yyyy");
     const lastMonthLabel = format(subMonths(now, 1), "MMMM yyyy");
@@ -98,7 +101,8 @@ export default async function DashboardPage({
         db.transaction.findMany({
             where: {
                 isVoided: false,
-                travelDate: { gte: currentMonthStart, lte: currentMonthEnd },
+                // From today on: earlier days of the month have already flown.
+                travelDate: { gte: startOfDay(now), lte: currentMonthEnd },
             },
             orderBy: { travelDate: "asc" },
             take: 5,
@@ -332,7 +336,7 @@ export default async function DashboardPage({
                             ))
                         ) : (
                             <p className="text-center text-slate-500 py-8 text-sm italic">
-                                No flights scheduled for this month.
+                                No more flights scheduled this month.
                             </p>
                         )}
                     </div>

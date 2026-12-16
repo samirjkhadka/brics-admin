@@ -35,10 +35,14 @@ export async function GET(req: NextRequest) {
 
         const matchesBillNoRange = (billNo: string) => {
             const normalized = billNo.trim().toLowerCase();
+            // Numeric-aware so "2083-1000" sorts after "2083-999".
+            const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
             if (!billNoFrom && !billNoTo) return true;
-            if (billNoFrom && billNoTo) return normalized >= billNoFrom && normalized <= billNoTo;
-            if (billNoFrom) return normalized >= billNoFrom;
-            return normalized <= billNoTo;
+            if (billNoFrom && billNoTo) {
+                return cmp(normalized, billNoFrom) >= 0 && cmp(normalized, billNoTo) <= 0;
+            }
+            if (billNoFrom) return cmp(normalized, billNoFrom) >= 0;
+            return cmp(normalized, billNoTo) <= 0;
         };
 
         const where: Prisma.TransactionWhereInput = {};
@@ -50,7 +54,19 @@ export async function GET(req: NextRequest) {
             include: { refunds: true },
         });
 
+        const paymentStatus = params.get("paymentStatus") || "";
+        const sector = params.get("sector")?.trim().toLowerCase() || "";
+        const purchaseFrom = params.get("purchaseFrom")?.trim().toLowerCase() || "";
+        const party = params.get("party")?.trim().toLowerCase() || "";
+
         const filtered = transactions.filter((tx) => {
+            if (paymentStatus && tx.paymentStatus !== paymentStatus) return false;
+            if (sector && tx.sector.toLowerCase() !== sector) return false;
+            if (purchaseFrom && (tx.purchasePartyName || "").toLowerCase() !== purchaseFrom) {
+                return false;
+            }
+            if (party && (tx.partyName || "").toLowerCase() !== party) return false;
+
             if (search) {
                 const haystack = [
                     tx.passengerNames,
@@ -172,7 +188,7 @@ export async function GET(req: NextRequest) {
 
         const buf = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
         const filename =
-            filterType !== "ALL" || search
+            filterType !== "ALL" || search || paymentStatus || sector || purchaseFrom || party
                 ? "BRICS_Transactions_Filtered.xlsx"
                 : "BRICS_Transactions.xlsx";
 

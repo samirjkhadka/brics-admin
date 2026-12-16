@@ -34,7 +34,12 @@ export default async function TransactionDetailPage({
                 purchaseLegs: { orderBy: { legIndex: "asc" } },
             },
         }),
-        db.paymentReceipt.findFirst({ where: { transactionId: id } }),
+        db.paymentReceipt.findFirst({
+            where: {
+                OR: [{ transactionId: id }, { allocations: { some: { transactionId: id } } }],
+            },
+            orderBy: { issuedAt: "desc" },
+        }),
         getSession(),
         getLinkedTransactions(id),
     ]);
@@ -128,8 +133,10 @@ export default async function TransactionDetailPage({
                     Back to Registry
                 </Link>
                 <div className="flex flex-wrap gap-3 justify-end">
-                    {canEdit && <TransactionActions id={tx.id} salesBillNo={tx.salesBillNo} />}
                     {canEdit && !tx.isVoided && (
+                        <TransactionActions id={tx.id} salesBillNo={tx.salesBillNo} />
+                    )}
+                    {canEdit && !tx.isVoided && (receipt || tx.paymentStatus !== "UNPAID") && (
                         <IssueReceiptButton
                             transactionId={tx.id}
                             hasReceipt={!!receipt}

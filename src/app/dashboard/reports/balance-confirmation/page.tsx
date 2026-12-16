@@ -23,7 +23,7 @@ export default async function BalanceConfirmationPage({
 
     const summaries = selected ? await getPartyLedgerSummary(selected.id) : [];
     const partyNames = summaries.map((s) => s.partyName).sort((a, b) => a.localeCompare(b));
-    const selectedParty = partyParam ? decodeURIComponent(partyParam) : "";
+    const selectedParty = partyParam ? partyParam : "";
     const visibleSummaries = selectedParty
         ? summaries.filter((s) => s.partyName === selectedParty)
         : summaries;

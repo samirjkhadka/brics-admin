@@ -172,10 +172,12 @@ function matchesBillNoRange(billNo: string, from: string, to: string): boolean {
     const normalized = billNo.trim().toLowerCase();
     const fromNorm = from.trim().toLowerCase();
     const toNorm = to.trim().toLowerCase();
+    // Numeric-aware so "2083-1000" sorts after "2083-999".
+    const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
     if (!fromNorm && !toNorm) return true;
-    if (fromNorm && toNorm) return normalized >= fromNorm && normalized <= toNorm;
-    if (fromNorm) return normalized >= fromNorm;
-    return normalized <= toNorm;
+    if (fromNorm && toNorm) return cmp(normalized, fromNorm) >= 0 && cmp(normalized, toNorm) <= 0;
+    if (fromNorm) return cmp(normalized, fromNorm) >= 0;
+    return cmp(normalized, toNorm) <= 0;
 }
 
 function SortableHeader({
@@ -393,9 +395,11 @@ export default function TransactionsTableClient({
         initialTravelDate,
     ]);
 
+    // Only rows visible under the current filters count, so bulk actions never hit rows
+    // the user selected earlier and then filtered out of view.
     const selectedTransactions = useMemo(
-        () => initialData.filter((tx) => selectedIds.has(tx.id)),
-        [initialData, selectedIds]
+        () => filteredData.filter((tx) => selectedIds.has(tx.id)),
+        [filteredData, selectedIds]
     );
 
     const payableSelected = useMemo(
@@ -438,8 +442,26 @@ export default function TransactionsTableClient({
         if (endDate) params.set("endDate", endDate);
         if (billNoFrom) params.set("billNoFrom", billNoFrom);
         if (billNoTo) params.set("billNoTo", billNoTo);
+        if (paymentFilter !== "ALL") params.set("paymentStatus", paymentFilter);
+        if (sectorFilter) params.set("sector", sectorFilter);
+        if (purchaseFromFilter) params.set("purchaseFrom", purchaseFromFilter);
+        if (partyFilter) params.set("party", partyFilter);
         return `/api/export/excel?${params.toString()}`;
-    }, [filterType, dateFieldFilter, searchTerm, selectedMonth, selectedYear, startDate, endDate, billNoFrom, billNoTo]);
+    }, [
+        filterType,
+        dateFieldFilter,
+        searchTerm,
+        selectedMonth,
+        selectedYear,
+        startDate,
+        endDate,
+        billNoFrom,
+        billNoTo,
+        paymentFilter,
+        sectorFilter,
+        purchaseFromFilter,
+        partyFilter,
+    ]);
 
     const pageTotals = useMemo(() => {
         return filteredData
@@ -586,11 +608,11 @@ export default function TransactionsTableClient({
                 </div>
             )}
 
-            {canEdit && selectedIds.size > 0 && (
+            {canEdit && selectedTransactions.length > 0 && (
                 <div className="mx-2 flex flex-wrap items-center justify-between gap-3 bg-brand-red/5 border border-brand-red/20 px-4 py-3 rounded-xl">
                     <span className="text-sm font-bold text-slate-700">
-                        {selectedIds.size} selected
-                        {payableSelected.length < selectedIds.size && (
+                        {selectedTransactions.length} selected
+                        {payableSelected.length < selectedTransactions.length && (
                             <span className="text-slate-400 font-normal">
                                 {" "}
                                 ({payableSelected.length} unpaid)
@@ -872,6 +894,10 @@ export default function TransactionsTableClient({
                                     <th className="px-3 py-4 w-10">
                                         <input
                                             type="checkbox"
+                                            checked={
+                                                paginatedData.length > 0 &&
+                                                paginatedData.every((tx) => selectedIds.has(tx.id))
+                                            }
                                             onChange={toggleSelectAllPage}
                                             title="Select all on this page"
                                             className="rounded border-slate-300"

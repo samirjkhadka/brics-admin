@@ -35,8 +35,10 @@ export async function bulkRecordPayment(formData: unknown) {
         parsed.data;
 
     try {
+        // Oldest bills first, so a partial payment settles the earliest outstanding bills.
         const transactions = await db.transaction.findMany({
             where: { id: { in: transactionIds } },
+            orderBy: [{ salesDate: "asc" }, { billSequence: "asc" }],
         });
 
         if (transactions.length !== transactionIds.length) {
@@ -94,46 +96,48 @@ export async function bulkRecordPayment(formData: unknown) {
         let receiptId: string | null = null;
         let receiptNo: string | null = null;
 
-        if (issueReceipt) {
-            receiptNo = await allocateNextReceiptNo(fiscalYearId);
-            const receipt = await db.paymentReceipt.create({
-                data: {
-                    receiptNo,
-                    fiscalYearId,
-                    transactionId: allocations.length === 1 ? allocations[0].transactionId : null,
-                    partnerId: partner?.id || null,
-                    partyName,
-                    amount: toDecimal(amountReceived),
-                    paymentMethod: receivedStatus,
-                    chequeNo: chequeNo || null,
-                    receiptDateAD,
-                    receiptDateBS,
-                    allocations: {
-                        create: allocations.map((a) => ({
-                            transactionId: a.transactionId,
-                            amount: toDecimal(a.amount),
-                        })),
+        await db.$transaction(async (dbTx) => {
+            if (issueReceipt) {
+                receiptNo = await allocateNextReceiptNo(fiscalYearId, dbTx);
+                const receipt = await dbTx.paymentReceipt.create({
+                    data: {
+                        receiptNo,
+                        fiscalYearId,
+                        transactionId: allocations.length === 1 ? allocations[0].transactionId : null,
+                        partnerId: partner?.id || null,
+                        partyName,
+                        amount: toDecimal(amountReceived),
+                        paymentMethod: receivedStatus,
+                        chequeNo: chequeNo || null,
+                        receiptDateAD,
+                        receiptDateBS,
+                        allocations: {
+                            create: allocations.map((a) => ({
+                                transactionId: a.transactionId,
+                                amount: toDecimal(a.amount),
+                            })),
+                        },
                     },
-                },
-            });
-            receiptId = receipt.id;
-        }
+                });
+                receiptId = receipt.id;
+            }
 
-        for (const alloc of allocations) {
-            const tx = transactions.find((t) => t.id === alloc.transactionId)!;
-            const newReceived = Number(tx.amountReceived) + alloc.amount;
-            await db.transaction.update({
-                where: { id: alloc.transactionId },
-                data: {
-                    receivedStatus,
-                    receivedDate: receiptDateAD,
-                    chequeNo: chequeNo || tx.chequeNo,
-                    amountReceived: toDecimal(newReceived),
-                    paymentStatus: derivePaymentStatus(Number(tx.salesAmount), newReceived),
-                    receiptNo: receiptNo || tx.receiptNo,
-                },
-            });
-        }
+            for (const alloc of allocations) {
+                const tx = transactions.find((t) => t.id === alloc.transactionId)!;
+                const newReceived = Number(tx.amountReceived) + alloc.amount;
+                await dbTx.transaction.update({
+                    where: { id: alloc.transactionId },
+                    data: {
+                        receivedStatus,
+                        receivedDate: receiptDateAD,
+                        chequeNo: chequeNo || tx.chequeNo,
+                        amountReceived: toDecimal(newReceived),
+                        paymentStatus: derivePaymentStatus(Number(tx.salesAmount), newReceived),
+                        receiptNo: receiptNo || tx.receiptNo,
+                    },
+                });
+            }
+        });
 
         await writeAuditLog({
             userId: auth.session.user.id,

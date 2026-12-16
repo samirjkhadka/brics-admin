@@ -6,9 +6,11 @@ export function numberToWords(num: number): string {
 
     if (num === 0) return 'Zero Only';
 
-    const parts = num.toString().split('.');
-    const rupees = parseInt(parts[0]);
-    const paise = parts[1] ? parseInt(parts[1].substring(0, 2).padEnd(2, '0')) : 0;
+    // Work in whole paise so float artifacts (e.g. 0.1 + 0.2) and exponent notation
+    // can't corrupt the split between rupees and paise.
+    const totalPaise = Math.round(Math.abs(num) * 100);
+    const rupees = Math.floor(totalPaise / 100);
+    const paise = totalPaise % 100;
 
     function convertGroup(n: number): string {
         if (n === 0) return '';
@@ -20,14 +22,13 @@ export function numberToWords(num: number): string {
     function formatRupees(n: number): string {
         if (n === 0) return '';
         let result = '';
-        let scaleIndex = 0;
 
         // Handle Indian/Nepali numbering system (Thousands, Lakhs, Crores)
         // For simplicity, we'll use International scale first, then customize if requested.
         // But for Nepal, Lakhs/Crores is preferred. Let's do a basic International one first or Indian.
 
         let temp = n;
-        let groups = [];
+        const groups: number[] = [];
 
         // Basic International implementation for now
         while (temp > 0) {

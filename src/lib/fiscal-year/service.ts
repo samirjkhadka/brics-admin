@@ -1,5 +1,5 @@
 import db from "@/lib/db";
-import { FiscalYearStatus } from "@prisma/client";
+import { FiscalYearStatus, Prisma } from "@prisma/client";
 import {
     formatBillNo,
     formatReceiptNo,
@@ -152,8 +152,11 @@ export async function peekSalesBillNos(count: number): Promise<string[]> {
     return sequences.map((seq) => formatBillNo(fy.billPrefixYear, seq, fy.billNoFormat));
 }
 
-export async function allocateNextReceiptNo(fiscalYearId: string) {
-    const updated = await db.financialYear.update({
+export async function allocateNextReceiptNo(
+    fiscalYearId: string,
+    client: Prisma.TransactionClient = db
+) {
+    const updated = await client.financialYear.update({
         where: { id: fiscalYearId },
         data: { nextReceiptSeq: { increment: 1 } },
     });

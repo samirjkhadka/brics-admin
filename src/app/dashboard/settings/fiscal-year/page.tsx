@@ -25,6 +25,9 @@ export default async function FiscalYearSettingsPage() {
                     </p>
                 </div>
                 <FiscalYearClient
+                    // Remount when the open FY changes (e.g. after EOFY) so the form
+                    // doesn't keep the closed year's sequence numbers.
+                    key={active?.id ?? "none"}
                     active={active ? JSON.parse(JSON.stringify(active)) : null}
                     allYears={JSON.parse(JSON.stringify(all))}
                 />

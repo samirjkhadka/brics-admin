@@ -546,16 +546,15 @@ export default function TicketEntryForm({
                                     type="text"
                                     name="salesBillNo"
                                     required
-                                    readOnly={!isEdit}
+                                    // Bill numbers are assigned by the server and never changed on
+                                    // edit (the update ignores this field), so it is always read-only.
+                                    readOnly
                                     value={formData.salesBillNo}
-                                    onChange={handleChange}
-                                    className={`w-full border-slate-200 rounded-lg px-4 py-2 text-slate-900 text-sm focus:ring-brand-red focus:border-brand-red transition-all ${
-                                        isEdit ? "bg-slate-50" : "bg-slate-100 font-mono font-bold cursor-default"
-                                    }`}
+                                    className="w-full border-slate-200 rounded-lg px-4 py-2 text-slate-900 text-sm bg-slate-100 font-mono font-bold cursor-default"
                                 />
-                                {!isEdit && (
-                                    <p className="text-[10px] text-slate-400 mt-1">Auto-assigned bill number</p>
-                                )}
+                                <p className="text-[10px] text-slate-400 mt-1">
+                                    {isEdit ? "Bill number cannot be changed" : "Auto-assigned bill number"}
+                                </p>
                             </div>
                         )}
                         <NepaliDatePicker

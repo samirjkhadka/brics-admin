@@ -6,7 +6,7 @@ import { Role } from "@prisma/client";
 import { requireRole } from "@/lib/auth/session";
 import { writeAuditLog } from "@/lib/audit/log";
 import { allocateNextReceiptNo } from "@/lib/fiscal-year/service";
-import { adStringToBs } from "@/lib/utils/nepali-calendar";
+import { adToBs } from "@/lib/utils/nepali-calendar";
 import { toDecimal } from "@/lib/utils/decimal";
 import { derivePaymentStatus } from "@/lib/utils/payment-status";
 
@@ -19,48 +19,64 @@ export async function issueReceiptForTransaction(transactionId: string) {
     if (tx.isVoided) return { success: false, error: "Cannot issue receipt for voided bill" };
     if (!tx.fiscalYearId) return { success: false, error: "Transaction has no fiscal year" };
 
+    // Bulk receipts covering several bills have no transactionId; they link via allocations.
     const existing = await db.paymentReceipt.findFirst({
-        where: { transactionId },
+        where: {
+            OR: [{ transactionId }, { allocations: { some: { transactionId } } }],
+        },
     });
     if (existing) return { success: false, error: "Receipt already issued", data: existing };
 
-    const amount = Number(tx.amountReceived) > 0 ? Number(tx.amountReceived) : Number(tx.salesAmount);
+    if (Number(tx.amountReceived) <= 0) {
+        return {
+            success: false,
+            error: "No payment recorded on this bill. Record the payment first (it issues a receipt).",
+        };
+    }
+    const amount = Number(tx.amountReceived);
     const receiptDateAD = tx.receivedDate || new Date();
-    const receiptNo = await allocateNextReceiptNo(tx.fiscalYearId);
+    const fiscalYearId = tx.fiscalYearId;
 
     const partner = await db.partner.findFirst({
         where: { name: tx.partyName, type: "CUSTOMER" },
     });
 
-    const receipt = await db.paymentReceipt.create({
-        data: {
-            receiptNo,
-            fiscalYearId: tx.fiscalYearId,
-            transactionId: tx.id,
-            partnerId: partner?.id || null,
-            partyName: tx.partyName,
-            amount: toDecimal(amount),
-            paymentMethod: tx.receivedStatus,
-            chequeNo: tx.chequeNo,
-            receiptDateAD,
-            receiptDateBS: adStringToBs(receiptDateAD.toISOString().split("T")[0]),
-            allocations: {
-                create: {
-                    transactionId: tx.id,
-                    amount: toDecimal(amount),
+    const receipt = await db.$transaction(async (dbTx) => {
+        const receiptNo = await allocateNextReceiptNo(fiscalYearId, dbTx);
+        const created = await dbTx.paymentReceipt.create({
+            data: {
+                receiptNo,
+                fiscalYearId,
+                transactionId: tx.id,
+                partnerId: partner?.id || null,
+                partyName: tx.partyName,
+                amount: toDecimal(amount),
+                paymentMethod: tx.receivedStatus,
+                chequeNo: tx.chequeNo,
+                receiptDateAD,
+                receiptDateBS: adToBs(receiptDateAD),
+                allocations: {
+                    create: {
+                        transactionId: tx.id,
+                        amount: toDecimal(amount),
+                    },
                 },
             },
-        },
-    });
+        });
 
-    await db.transaction.update({
-        where: { id: tx.id },
-        data: {
-            receiptNo: receipt.receiptNo,
-            amountReceived: toDecimal(amount),
-            paymentStatus: derivePaymentStatus(Number(tx.salesAmount), amount),
-        },
+        await dbTx.transaction.update({
+            where: { id: tx.id },
+            data: {
+                receiptNo: created.receiptNo,
+                amountReceived: toDecimal(amount),
+                paymentStatus: derivePaymentStatus(Number(tx.salesAmount), amount),
+                receivedDate: receiptDateAD,
+            },
+        });
+
+        return created;
     });
+    const receiptNo = receipt.receiptNo;
 
     await writeAuditLog({
         userId: auth.session.user.id,

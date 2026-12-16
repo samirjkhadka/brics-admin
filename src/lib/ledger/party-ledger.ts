@@ -101,22 +101,6 @@ function formatTravelDate(tx: { travelDate: Date | null }): { ad: string | null;
     };
 }
 
-type RefundWithParty = {
-    refundDateAD: Date;
-    refundDateBS: string;
-    customerRefundAmount: { toString(): string } | number;
-    customerCashAmount: { toString(): string } | number;
-    supplierCreditAmount: { toString(): string } | number;
-    supplierCreditNoteNo: string | null;
-    transaction: {
-        id: string;
-        partyName: string;
-        purchasePartyName: string;
-        salesBillNo: string;
-        passengerNames: string;
-    };
-};
-
 export async function getPartyLedgerSummary(
     fiscalYearId: string
 ): Promise<PartyLedgerSummary[]> {
@@ -124,21 +108,22 @@ export async function getPartyLedgerSummary(
     if (!fy) return [];
 
     const [partners, balances, transactions, receipts, refunds] = await Promise.all([
-        db.partner.findMany({ where: { type: PartnerType.CUSTOMER, isActive: true } }),
+        // Inactive customers included too: their opening balance still counts (and the
+        // ledger lines use it), and parties with nothing to show are skipped below.
+        db.partner.findMany({ where: { type: PartnerType.CUSTOMER } }),
         db.partnerFiscalBalance.findMany({ where: { fiscalYearId } }),
         db.transaction.findMany({
             where: {
                 fiscalYearId,
                 isVoided: false,
             },
-            include: { refunds: true },
         }),
         db.paymentReceipt.findMany({
             where: { fiscalYearId },
             include: { allocations: { select: { transactionId: true } } },
         }),
         db.refund.findMany({
-            where: { fiscalYearId },
+            where: { fiscalYearId, transaction: { isVoided: false } },
             include: {
                 transaction: { select: { partyName: true } },
             },
@@ -148,10 +133,17 @@ export async function getPartyLedgerSummary(
     const balanceMap = new Map(balances.map((b) => [b.partnerId, Number(b.openingBalance)]));
     const partnerByName = new Map(partners.map((p) => [normalizeName(p.name), p]));
 
-    const partyNames = new Set<string>();
-    partners.forEach((p) => partyNames.add(p.name));
-    transactions.forEach((t) => partyNames.add(t.partyName));
-    receipts.forEach((r) => partyNames.add(r.partyName));
+    // One entry per party, matched case/space-insensitively (the same rule the totals use);
+    // otherwise "ABC" and "abc " would each be listed with the combined totals.
+    const partyNameByKey = new Map<string, string>();
+    const addParty = (name: string) => {
+        const key = normalizeName(name);
+        if (key && !partyNameByKey.has(key)) partyNameByKey.set(key, name.trim());
+    };
+    partners.forEach((p) => addParty(p.name));
+    transactions.forEach((t) => addParty(t.partyName));
+    receipts.forEach((r) => addParty(r.partyName));
+    const partyNames = partyNameByKey.values();
 
     const refundCashByParty = refunds.map((r) => ({
         partyName: r.transaction.partyName,
@@ -169,10 +161,10 @@ export async function getPartyLedgerSummary(
         );
 
         const grossBilled = partyTxs.reduce((s, t) => s + Number(t.salesAmount), 0);
-        const totalRefunded = partyTxs.reduce((s, t) => {
-            const totals = sumRefundTotals(t.refunds);
-            return s + totals.customerRefund;
-        }, 0);
+        // Same refund set as the ledger lines: this FY's refunds on non-voided bills.
+        const totalRefunded = sumRefundTotals(
+            refunds.filter((r) => partyMatches(partyName, r.transaction.partyName))
+        ).customerRefund;
         const billed = grossBilled - totalRefunded;
 
         const received = computePartyTotalReceived(
@@ -225,7 +217,7 @@ export async function getPartyLedgerLines(
             orderBy: { receiptDateAD: "asc" },
         }),
         db.refund.findMany({
-            where: { fiscalYearId },
+            where: { fiscalYearId, transaction: { isVoided: false } },
             include: {
                 transaction: {
                     select: {
@@ -315,11 +307,14 @@ export async function getPartyLedgerLines(
     transactions.forEach((t) => {
         if (coveredTxIds.has(t.id)) return;
         const amount = Number(t.amountReceived);
-        if (amount <= 0 || !t.receivedDate) return;
+        if (amount <= 0) return;
+        // The summary counts this payment even without a received date, so the ledger must
+        // too (dated on the bill) or the two closing balances disagree.
+        const paidOn = t.receivedDate ?? t.salesDate;
 
         lines.push({
-            date: t.receivedDate,
-            dateBS: adToBs(t.receivedDate),
+            date: paidOn,
+            dateBS: t.receivedDate ? adToBs(t.receivedDate) : t.salesDateBS,
             voucherType: "Receipt",
             billNo: t.salesBillNo,
             receiptNo: t.receiptNo,
@@ -399,7 +394,7 @@ export async function getSupplierStatement(fiscalYearId: string): Promise<Suppli
             },
         }),
         db.refund.findMany({
-            where: { fiscalYearId },
+            where: { fiscalYearId, transaction: { isVoided: false } },
             include: {
                 transaction: { select: { purchasePartyName: true } },
             },
@@ -416,36 +411,41 @@ export async function getSupplierStatement(fiscalYearId: string): Promise<Suppli
 
     const supplierByName = new Map(suppliers.map((p) => [normalizeName(p.name), p]));
 
+    // Keyed case/space-insensitively so purchases, credits and payments recorded with
+    // slightly different spellings of one supplier land on the same row.
     const map = new Map<
         string,
-        { purchase: number; count: number; creditNotes: number; paymentsMade: number }
+        { name: string; purchase: number; count: number; creditNotes: number; paymentsMade: number }
     >();
+    const entry = (rawName: string) => {
+        const name = rawName.trim() || "Unspecified";
+        const key = normalizeName(name);
+        let cur = map.get(key);
+        if (!cur) {
+            cur = { name, purchase: 0, count: 0, creditNotes: 0, paymentsMade: 0 };
+            map.set(key, cur);
+        }
+        return cur;
+    };
     for (const leg of purchaseLegs) {
-        const key = leg.purchasePartyName || "Unspecified";
-        const cur = map.get(key) || { purchase: 0, count: 0, creditNotes: 0, paymentsMade: 0 };
+        const cur = entry(leg.purchasePartyName);
         cur.purchase += Number(leg.purchaseAmount);
         cur.count += 1;
-        map.set(key, cur);
     }
 
     for (const r of refunds) {
         const credit = Number(r.supplierCreditAmount);
         if (credit <= 0) continue;
-        const key = r.transaction.purchasePartyName || "Unspecified";
-        const cur = map.get(key) || { purchase: 0, count: 0, creditNotes: 0, paymentsMade: 0 };
-        cur.creditNotes += credit;
-        map.set(key, cur);
+        entry(r.transaction.purchasePartyName).creditNotes += credit;
     }
 
     for (const payment of payments) {
-        const key = payment.supplierName || "Unspecified";
-        const cur = map.get(key) || { purchase: 0, count: 0, creditNotes: 0, paymentsMade: 0 };
-        cur.paymentsMade += Number(payment.amount);
-        map.set(key, cur);
+        entry(payment.supplierName).paymentsMade += Number(payment.amount);
     }
 
-    return Array.from(map.entries())
-        .map(([name, data]) => {
+    return Array.from(map.values())
+        .map((data) => {
+            const name = data.name;
             const netPurchase = data.purchase - data.creditNotes;
             return {
                 supplierName: name,

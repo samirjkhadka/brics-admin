@@ -20,6 +20,7 @@ import {
     resolveReceivedStatusForSave,
 } from "@/lib/utils/payment-status";
 import { OWN_SALES_LABEL } from "@/lib/utils/purchase-party";
+import { isDateInFiscalYear } from "@/lib/fiscal-year/nepal-fy";
 import { writeAuditLog } from "@/lib/audit/log";
 import {
     allocateLineSalesAmounts,
@@ -70,6 +71,28 @@ function resolveAmountReceived(
     if (amountReceived != null && amountReceived > 0) return amountReceived;
     if (receivedDate) return salesAmount;
     return 0;
+}
+
+/**
+ * Split a booking-level payment across several bills, filling each bill in order.
+ * With only a received date (no amount), every bill is treated as fully paid.
+ */
+function distributeAmountReceived(
+    billAmounts: number[],
+    receivedDate: string | null | undefined,
+    amountReceived: number | null | undefined
+): number[] {
+    if (amountReceived == null || amountReceived <= 0) {
+        return billAmounts.map((amt) => resolveAmountReceived(amt, receivedDate, null));
+    }
+    let remaining = amountReceived;
+    return billAmounts.map((amt, i) => {
+        const isLast = i === billAmounts.length - 1;
+        // Any excess stays on the last bill rather than silently disappearing.
+        const share = isLast ? remaining : Math.min(amt, remaining);
+        remaining = Math.round((remaining - share) * 100) / 100;
+        return Math.max(0, Math.round(share * 100) / 100);
+    });
 }
 
 function buildLegRows(legs: PurchaseLegInput[], lineSalesAmounts: number[]) {
@@ -169,14 +192,14 @@ export async function createBooking(formData: unknown) {
     const fyCheck = await validateFiscalYearForCreate(data.salesDate);
     if (!fyCheck.ok) return { success: false, error: fyCheck.error };
 
-    await persistPartnersFromLegs(
-        data.partyName,
-        data.partyVatNo,
-        data.contactNo,
-        data.purchaseLegs
-    );
-
     try {
+        await persistPartnersFromLegs(
+            data.partyName,
+            data.partyVatNo,
+            data.contactNo,
+            data.purchaseLegs
+        );
+
         if (data.billingMode === BillingMode.SINGLE) {
             const lineSalesAmounts = allocateLineSalesAmounts(
                 data.purchaseLegs,
@@ -273,77 +296,85 @@ export async function createBooking(formData: unknown) {
             data.purchaseLegs.length
         );
 
-        for (let i = 0; i < data.purchaseLegs.length; i++) {
-            const leg = data.purchaseLegs[i];
-            const salesAmount = leg.salesAmount ?? 0;
-            const exemptAmount = leg.exemptAmount ?? 0;
-            const { taxableAmount, vatAmount } = calculateTax(salesAmount, exemptAmount);
-            const bill = allocatedBills[i];
-            const amountReceived = resolveAmountReceived(
-                salesAmount,
-                data.receivedDate,
-                data.amountReceived
-            );
+        // The entered amount received is for the whole booking: spread it across the
+        // split bills in order instead of recording the full amount on every bill.
+        const legReceipts = distributeAmountReceived(
+            data.purchaseLegs.map((l) => l.salesAmount ?? 0),
+            data.receivedDate,
+            data.amountReceived
+        );
 
-            const transaction = await db.transaction.create({
-                data: {
-                    passengerNames: data.passengerNames,
-                    partyName: data.partyName,
-                    purchasePartyName: leg.purchasePartyName.trim(),
-                    sector: leg.sector.trim().toUpperCase(),
-                    salesBillNo: bill.salesBillNo,
-                    billSequence: bill.billSequence,
-                    fiscalYearId: bill.fiscalYearId,
-                    salesDate: new Date(data.salesDate),
-                    salesDateBS: data.salesDateBS,
-                    purchaseInvoiceNo: leg.purchaseInvoiceNo.trim(),
-                    purchaseDate: leg.purchaseDate ? new Date(leg.purchaseDate) : null,
-                    purchaseDateBS: leg.purchaseDateBS || null,
-                    purchaseAmount: toDecimal(leg.purchaseAmount),
-                    salesAmount: toDecimal(salesAmount),
-                    exemptAmount: toDecimal(exemptAmount),
-                    taxableAmount: toDecimal(taxableAmount),
-                    vatAmount: toDecimal(vatAmount),
-                    receivedStatus: resolveReceivedStatusForSave(
-                        data.receivedStatus,
-                        amountReceived,
-                        data.receivedDate
-                    ),
-                    amountReceived: toDecimal(amountReceived),
-                    paymentStatus: derivePaymentStatus(salesAmount, amountReceived),
-                    receivedDate: data.receivedDate ? new Date(data.receivedDate) : null,
-                    receiptNo: data.receiptNo || null,
-                    chequeNo: data.chequeNo || null,
-                    remarks: data.remarks || null,
-                    travelDate: legTravelFields(leg).travelDate,
-                    partyVatNo: data.partyVatNo || null,
-                    contactNo: data.contactNo || null,
-                    hsCode: data.hsCode || null,
-                    billingMode: BillingMode.SPLIT,
-                    bookingGroupId,
-                    purchaseLegs: {
-                        create: [
-                            {
-                                legIndex: 1,
-                                purchaseInvoiceNo: leg.purchaseInvoiceNo.trim(),
-                                purchasePartyName: leg.purchasePartyName.trim(),
-                                sector: leg.sector.trim().toUpperCase(),
-                                purchaseDate: leg.purchaseDate ? new Date(leg.purchaseDate) : null,
-                                purchaseDateBS: leg.purchaseDateBS || null,
-                                ...legTravelFields(leg),
-                                purchaseAmount: toDecimal(leg.purchaseAmount),
-                                lineSalesAmount: toDecimal(salesAmount),
-                                exemptAmount: toDecimal(exemptAmount),
-                                ticketNo: leg.ticketNo?.trim() || null,
-                            },
-                        ],
+        // All bills of a split booking are created atomically.
+        await db.$transaction(async (dbTx) => {
+            for (let i = 0; i < data.purchaseLegs.length; i++) {
+                const leg = data.purchaseLegs[i];
+                const salesAmount = leg.salesAmount ?? 0;
+                const exemptAmount = leg.exemptAmount ?? 0;
+                const { taxableAmount, vatAmount } = calculateTax(salesAmount, exemptAmount);
+                const bill = allocatedBills[i];
+                const amountReceived = legReceipts[i];
+                const legReceivedDate = amountReceived > 0 ? data.receivedDate : null;
+
+                const transaction = await dbTx.transaction.create({
+                    data: {
+                        passengerNames: data.passengerNames,
+                        partyName: data.partyName,
+                        purchasePartyName: leg.purchasePartyName.trim(),
+                        sector: leg.sector.trim().toUpperCase(),
+                        salesBillNo: bill.salesBillNo,
+                        billSequence: bill.billSequence,
+                        fiscalYearId: bill.fiscalYearId,
+                        salesDate: new Date(data.salesDate),
+                        salesDateBS: data.salesDateBS,
+                        purchaseInvoiceNo: leg.purchaseInvoiceNo.trim(),
+                        purchaseDate: leg.purchaseDate ? new Date(leg.purchaseDate) : null,
+                        purchaseDateBS: leg.purchaseDateBS || null,
+                        purchaseAmount: toDecimal(leg.purchaseAmount),
+                        salesAmount: toDecimal(salesAmount),
+                        exemptAmount: toDecimal(exemptAmount),
+                        taxableAmount: toDecimal(taxableAmount),
+                        vatAmount: toDecimal(vatAmount),
+                        receivedStatus: resolveReceivedStatusForSave(
+                            data.receivedStatus,
+                            amountReceived,
+                            legReceivedDate
+                        ),
+                        amountReceived: toDecimal(amountReceived),
+                        paymentStatus: derivePaymentStatus(salesAmount, amountReceived),
+                        receivedDate: legReceivedDate ? new Date(legReceivedDate) : null,
+                        receiptNo: amountReceived > 0 ? data.receiptNo || null : null,
+                        chequeNo: amountReceived > 0 ? data.chequeNo || null : null,
+                        remarks: data.remarks || null,
+                        travelDate: legTravelFields(leg).travelDate,
+                        partyVatNo: data.partyVatNo || null,
+                        contactNo: data.contactNo || null,
+                        hsCode: data.hsCode || null,
+                        billingMode: BillingMode.SPLIT,
+                        bookingGroupId,
+                        purchaseLegs: {
+                            create: [
+                                {
+                                    legIndex: 1,
+                                    purchaseInvoiceNo: leg.purchaseInvoiceNo.trim(),
+                                    purchasePartyName: leg.purchasePartyName.trim(),
+                                    sector: leg.sector.trim().toUpperCase(),
+                                    purchaseDate: leg.purchaseDate ? new Date(leg.purchaseDate) : null,
+                                    purchaseDateBS: leg.purchaseDateBS || null,
+                                    ...legTravelFields(leg),
+                                    purchaseAmount: toDecimal(leg.purchaseAmount),
+                                    lineSalesAmount: toDecimal(salesAmount),
+                                    exemptAmount: toDecimal(exemptAmount),
+                                    ticketNo: leg.ticketNo?.trim() || null,
+                                },
+                            ],
+                        },
                     },
-                },
-            });
+                });
 
-            createdIds.push(transaction.id);
-            createdBills.push(transaction.salesBillNo);
-        }
+                createdIds.push(transaction.id);
+                createdBills.push(transaction.salesBillNo);
+            }
+        });
 
         await writeAuditLog({
             userId: auth.session.user.id,
@@ -393,16 +424,23 @@ export async function updateBooking(id: string, formData: unknown) {
         if (fy?.status === FiscalYearStatus.CLOSED) {
             return { success: false, error: "Cannot edit transactions in a closed financial year" };
         }
+        // The bill number belongs to this FY, so the sales date must stay inside it.
+        if (fy && !isDateInFiscalYear(new Date(data.salesDate), fy.startDateAD, fy.endDateAD)) {
+            return {
+                success: false,
+                error: `Sales date must fall within financial year ${fy.label} (${fy.startDateBS} to ${fy.endDateBS})`,
+            };
+        }
     }
 
-    await persistPartnersFromLegs(
-        data.partyName,
-        data.partyVatNo,
-        data.contactNo,
-        data.purchaseLegs
-    );
-
     try {
+        await persistPartnersFromLegs(
+            data.partyName,
+            data.partyVatNo,
+            data.contactNo,
+            data.purchaseLegs
+        );
+
         if (existing.billingMode === BillingMode.SPLIT) {
             const leg = data.purchaseLegs[0];
             if (!leg) return { success: false, error: "Purchase leg is required" };
@@ -474,6 +512,14 @@ export async function updateBooking(id: string, formData: unknown) {
                         ],
                     },
                 },
+            });
+
+            await writeAuditLog({
+                userId: auth.session.user.id,
+                userName: auth.session.user.name,
+                action: "UPDATE_BOOKING",
+                entityType: "Transaction",
+                entityId: id,
             });
 
             revalidatePaths(id);

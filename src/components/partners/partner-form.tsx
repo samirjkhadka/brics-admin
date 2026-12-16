@@ -19,7 +19,15 @@ type PartnerFormData = {
     address: string;
     remarks: string;
     isActive: boolean;
+    bankName?: string;
+    accountNumber?: string;
+    accountHolderName?: string;
+    branch?: string;
 };
+
+/** Stored placeholder for unknown bank details; shown as an empty field. */
+const PENDING = "Pending";
+const unPending = (v?: string | null) => (v && v !== PENDING ? v : "");
 
 export default function PartnerForm({ initialData }: { initialData?: PartnerFormData }) {
     const router = useRouter();
@@ -36,6 +44,10 @@ export default function PartnerForm({ initialData }: { initialData?: PartnerForm
         address: initialData?.address || "",
         remarks: initialData?.remarks || "",
         isActive: initialData?.isActive ?? true,
+        bankName: unPending(initialData?.bankName),
+        accountNumber: unPending(initialData?.accountNumber),
+        accountHolderName: initialData?.accountHolderName || "",
+        branch: initialData?.branch || "",
     });
 
     const handleChange = (
@@ -114,6 +126,25 @@ export default function PartnerForm({ initialData }: { initialData?: PartnerForm
                 <div>
                     <label className="block text-xs font-bold text-slate-500 uppercase mb-1">VAT No</label>
                     <input type="text" name="vatNo" value={formData.vatNo} onChange={handleChange} className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 text-sm" />
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Bank Name</label>
+                    <input type="text" name="bankName" value={formData.bankName} onChange={handleChange} placeholder="Pending" className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 text-sm" />
+                </div>
+                <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Account Number</label>
+                    <input type="text" name="accountNumber" value={formData.accountNumber} onChange={handleChange} placeholder="Pending" className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 text-sm" />
+                </div>
+                <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Account Holder Name</label>
+                    <input type="text" name="accountHolderName" value={formData.accountHolderName} onChange={handleChange} className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 text-sm" />
+                </div>
+                <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Branch</label>
+                    <input type="text" name="branch" value={formData.branch} onChange={handleChange} className="w-full bg-slate-50 border border-slate-200 rounded-lg px-4 py-2 text-sm" />
                 </div>
             </div>
 
