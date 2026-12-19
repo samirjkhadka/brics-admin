@@ -37,7 +37,7 @@ function resolveAmountReceived(input: TransactionInput): number {
 function buildTransactionData(
     input: TransactionInput,
     extras: {
-        fiscalYearId?: string | null;
+        fiscalYearId: string;
         billSequence?: number | null;
         salesBillNo: string;
     }
@@ -57,7 +57,7 @@ function buildTransactionData(
         sector: input.sector,
         salesBillNo: extras.salesBillNo,
         billSequence: extras.billSequence ?? null,
-        fiscalYearId: extras.fiscalYearId ?? null,
+        fiscalYearId: extras.fiscalYearId,
         salesDate: new Date(input.salesDate),
         salesDateBS: input.salesDateBS,
         purchaseInvoiceNo: input.purchaseInvoiceNo,
@@ -128,13 +128,19 @@ async function findUndeletable(ids: string[]): Promise<string | null> {
     return null;
 }
 
-export async function checkDuplicateBillNo(salesBillNo: string, excludeId?: string) {
+/** Bill numbers are unique within a fiscal year, so the check is scoped to one. */
+export async function checkDuplicateBillNo(
+    salesBillNo: string,
+    fiscalYearId: string,
+    excludeId?: string
+) {
     const auth = await requireRole([Role.SUPERADMIN, Role.ADMIN]);
     if (!auth.ok) return { success: false, error: auth.error };
 
     const existing = await db.transaction.findFirst({
         where: {
             salesBillNo,
+            fiscalYearId,
             ...(excludeId ? { NOT: { id: excludeId } } : {}),
         },
     });
@@ -222,13 +228,11 @@ export async function updateTransaction(id: string, formData: unknown) {
             return { success: false, error: parsed.error.issues[0]?.message || "Invalid input" };
         }
 
-        if (existing.fiscalYearId) {
-            const fy = await db.financialYear.findUnique({
-                where: { id: existing.fiscalYearId },
-            });
-            if (fy?.status === FiscalYearStatus.CLOSED) {
-                return { success: false, error: "Cannot edit transactions in a closed financial year" };
-            }
+        const fy = await db.financialYear.findUnique({
+            where: { id: existing.fiscalYearId },
+        });
+        if (fy?.status === FiscalYearStatus.CLOSED) {
+            return { success: false, error: "Cannot edit transactions in a closed financial year" };
         }
 
         await persistPartnersFromTransaction(parsed.data);

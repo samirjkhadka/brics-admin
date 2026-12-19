@@ -38,9 +38,11 @@ async function main() {
         console.log(`Active FY exists: ${active.label}`);
     }
 
-    const transactions = await db.transaction.findMany({
-        where: { fiscalYearId: null },
-    });
+    // Raw SQL: the column is NOT NULL in the current schema, but this script must also
+    // run on an older database to prepare it for the per-fiscal-year bill number migration.
+    const transactions = await db.$queryRaw<{ id: string; salesBillNo: string; salesDate: Date }[]>`
+        SELECT "id", "salesBillNo", "salesDate" FROM "Transaction" WHERE "fiscalYearId" IS NULL
+    `;
 
     for (const tx of transactions) {
         const bsStart = resolveBsYearStartFromAdDate(tx.salesDate);

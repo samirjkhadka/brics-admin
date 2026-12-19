@@ -13,6 +13,24 @@ const transporter = nodemailer.createTransport({
     },
 });
 
+export function isEmailConfigured(): boolean {
+    return Boolean(process.env.EMAIL_HOST && process.env.EMAIL_USER && process.env.EMAIL_PASS);
+}
+
+export const sendBackupEmail = async (
+    to: string,
+    filename: string,
+    content: Buffer,
+    summary: string
+) =>
+    transporter.sendMail({
+        from: `"BRICS Backups" <${process.env.EMAIL_USER}>`,
+        to,
+        subject: `BRICS Admin backup — ${filename}`,
+        text: `Attached is the automatic BRICS Admin data backup.\n\n${summary}\n\nKeep this email: it is the off-server copy of your data.`,
+        attachments: [{ filename, content }],
+    });
+
 export const sendFlightAlert = async (to: string, tx: Transaction, timeLeft: string) => {
     const passengerLabel = formatPassengerNames(tx.passengerNames) || "Unknown";
 

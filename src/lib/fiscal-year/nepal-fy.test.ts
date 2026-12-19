@@ -16,7 +16,8 @@ describe("nepal-fy", () => {
     });
 
     it("formats receipt numbers", () => {
-        expect(formatReceiptNo(2083, 1)).toBe("R-2083-001");
+        expect(formatReceiptNo(2083, 1)).toBe("001");
+        expect(formatReceiptNo(2083, 12, "R-{year}-{seq:3}")).toBe("R-2083-012");
     });
 
     it("builds FY label", () => {

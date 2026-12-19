@@ -81,7 +81,7 @@ model FinancialYear {
   nextBillSeq   Int              @default(1)
   nextReceiptSeq Int             @default(1)
   billNoFormat  String           @default("{year}-{seq:3}")
-  receiptNoFormat String         @default("R-{year}-{seq:3}")
+  receiptNoFormat String         @default("{seq:3}")
   closedAt      DateTime?
   closedById    String?
   createdAt     DateTime         @default(now())
@@ -135,10 +135,11 @@ model Transaction {
   partyName         String
   purchasePartyName String        @default("")
   sector            String
-  salesBillNo       String        @unique
+  /// Unique within a fiscal year (the sheet restarts at 001 each year).
+  salesBillNo       String
   billSequence      Int?
-  fiscalYearId      String?
-  fiscalYear        FinancialYear? @relation(fields: [fiscalYearId], references: [id])
+  fiscalYearId      String
+  fiscalYear        FinancialYear @relation(fields: [fiscalYearId], references: [id])
   salesDate         DateTime
   salesDateBS       String
   purchaseInvoiceNo String
@@ -174,6 +175,7 @@ model Transaction {
   refunds           Refund[]
   purchaseLegs      PurchaseLeg[]
 
+  @@unique([fiscalYearId, salesBillNo])
   @@index([bookingGroupId])
 }
 
@@ -221,7 +223,8 @@ model Refund {
 
 model PaymentReceipt {
   id            String        @id @default(cuid())
-  receiptNo     String        @unique
+  /// Unique within a fiscal year; matches the paper receipt pad.
+  receiptNo     String
   fiscalYearId  String
   fiscalYear    FinancialYear @relation(fields: [fiscalYearId], references: [id])
   transactionId String?
@@ -236,6 +239,8 @@ model PaymentReceipt {
   receiptDateBS String
   issuedAt      DateTime      @default(now())
   allocations   PaymentReceiptAllocation[]
+
+  @@unique([fiscalYearId, receiptNo])
 }
 
 model SupplierPayment {

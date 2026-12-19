@@ -7,6 +7,7 @@ import { closeFinancialYear, ensureFiscalYearBootstrap, updateFiscalYearBillSett
 import { ButtonWithIcon } from "@/components/ui/button-with-icon";
 import {
     BILL_FORMAT_PRESETS,
+    DEFAULT_RECEIPT_FORMAT,
     RECEIPT_FORMAT_PRESETS,
     previewBillFormat,
 } from "@/lib/fiscal-year/bill-format";
@@ -39,7 +40,7 @@ export default function FiscalYearClient({
     const [message, setMessage] = useState("");
 
     const [billFormat, setBillFormat] = useState(active?.billNoFormat || "{year}-{seq:3}");
-    const [receiptFormat, setReceiptFormat] = useState(active?.receiptNoFormat || "R-{year}-{seq:3}");
+    const [receiptFormat, setReceiptFormat] = useState(active?.receiptNoFormat || DEFAULT_RECEIPT_FORMAT);
     const [nextBillSeq, setNextBillSeq] = useState(active?.nextBillSeq ?? 1);
     const [nextReceiptSeq, setNextReceiptSeq] = useState(active?.nextReceiptSeq ?? 1);
 
@@ -189,7 +190,7 @@ export default function FiscalYearClient({
                                     value={receiptFormat}
                                     onChange={(e) => setReceiptFormat(e.target.value)}
                                     className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm font-mono"
-                                    placeholder="R-{year}-{seq:3}"
+                                    placeholder="{seq:3}"
                                 />
                             </div>
                             <div>

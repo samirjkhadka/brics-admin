@@ -3,8 +3,12 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 async function main() {
+    const fy = await prisma.financialYear.findFirst({ where: { status: "OPEN" } });
+    if (!fy) throw new Error('No open financial year. Run "npm run db:bootstrap-fy" first.');
+
     const tx = await prisma.transaction.create({
         data: {
+            fiscalYearId: fy.id,
             passengerNames: JSON.stringify([{ name: "John Doe", ticketNo: "" }, { name: "Jane Smith", ticketNo: "" }]),
             partyName: "ABC Corp",
             sector: "KTM-DXB",

@@ -1,5 +1,5 @@
 export const SAMPLE_RECEIPT = {
-    receiptNo: "R-2083-001",
+    receiptNo: "001",
     receiptDateAD: "2026-06-05",
     receiptDateBS: "2083-02-22",
     partyName: "Himalayan Adventures Pvt. Ltd.",
@@ -22,9 +22,9 @@ export const SAMPLE_BALANCE_CONFIRMATION = {
     lines: [
         { voucherType: "Opening" as const, date: "—", dateBS: "—", billNo: null, reference: "Opening Balance", passengerNames: null, travelDateAD: null, travelDateBS: null, debit: 25000, credit: 0, balance: 25000 },
         { voucherType: "Sales" as const, date: "1/10/2026", dateBS: "2082-09-27", billNo: "2083-038", reference: "2083-038", passengerNames: "Ram Sharma", travelDateAD: "2/15/2026", travelDateBS: "2082-11-03", debit: 45000, credit: 0, balance: 70000 },
-        { voucherType: "Receipt" as const, date: "2/5/2026", dateBS: "2082-10-23", billNo: null, receiptNo: "R-2083-012", reference: "R-2083-012", linkedBillNos: [] as string[], passengerNames: null, travelDateAD: null, travelDateBS: null, debit: 0, credit: 30000, balance: 40000 },
+        { voucherType: "Receipt" as const, date: "2/5/2026", dateBS: "2082-10-23", billNo: null, receiptNo: "012", reference: "012", linkedBillNos: [] as string[], passengerNames: null, travelDateAD: null, travelDateBS: null, debit: 0, credit: 30000, balance: 40000 },
         { voucherType: "Sales" as const, date: "3/18/2026", dateBS: "2082-12-05", billNo: "2083-055", reference: "2083-055", passengerNames: "Sita Gurung, Hari Thapa", travelDateAD: "4/1/2026", travelDateBS: "2083-01-19", debit: 62000, credit: 0, balance: 102000 },
-        { voucherType: "Receipt" as const, date: "4/22/2026", dateBS: "2083-02-09", billNo: "#2083-055", receiptNo: "R-2083-028", reference: "R-2083-028 — Bills #2083-055", linkedBillNos: ["2083-055"], passengerNames: null, travelDateAD: null, travelDateBS: null, debit: 0, credit: 14500, balance: 87500 },
+        { voucherType: "Receipt" as const, date: "4/22/2026", dateBS: "2083-02-09", billNo: "#2083-055", receiptNo: "028", reference: "028 — Bills #2083-055", linkedBillNos: ["2083-055"], passengerNames: null, travelDateAD: null, travelDateBS: null, debit: 0, credit: 14500, balance: 87500 },
     ],
 };
 
