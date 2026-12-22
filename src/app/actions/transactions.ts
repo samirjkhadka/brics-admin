@@ -2,7 +2,7 @@
 
 import db from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { FiscalYearStatus, PartnerType, Role } from "@prisma/client";
+import { BillSource, FiscalYearStatus, PartnerType, Role } from "@prisma/client";
 import { calculateTax } from "@/lib/utils/calculations";
 import { toDecimal } from "@/lib/utils/decimal";
 import { requireRole } from "@/lib/auth/session";
@@ -113,8 +113,12 @@ async function validateFiscalYearForCreate(salesDate: string) {
 async function findUndeletable(ids: string[]): Promise<string | null> {
     const rows = await db.transaction.findMany({
         where: { id: { in: ids } },
-        select: { salesBillNo: true, isVoided: true, fiscalYear: { select: { status: true } } },
+        select: { salesBillNo: true, isVoided: true, source: true, fiscalYear: { select: { status: true } } },
     });
+    const fromSheet = rows.filter((r) => r.source === BillSource.SHEET).map((r) => r.salesBillNo);
+    if (fromSheet.length) {
+        return `Bills from the Google Sheet cannot be deleted here; delete the row in the sheet instead: ${fromSheet.slice(0, 5).join(", ")}${fromSheet.length > 5 ? "…" : ""}`;
+    }
     const voided = rows.filter((r) => r.isVoided).map((r) => r.salesBillNo);
     if (voided.length) {
         return `Voided bills cannot be deleted: ${voided.slice(0, 5).join(", ")}${voided.length > 5 ? "…" : ""}`;
@@ -222,6 +226,9 @@ export async function updateTransaction(id: string, formData: unknown) {
         const existing = await db.transaction.findUnique({ where: { id } });
         if (!existing) return { success: false, error: "Transaction not found" };
         if (existing.isVoided) return { success: false, error: "Cannot edit voided transaction" };
+        if (existing.source === BillSource.SHEET) {
+            return { success: false, error: "This bill comes from the Google Sheet. Change it in the sheet, then sync." };
+        }
 
         const parsed = transactionSchema.safeParse(formData);
         if (!parsed.success) {

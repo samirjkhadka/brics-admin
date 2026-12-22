@@ -1,6 +1,6 @@
 import db from "@/lib/db";
 import { PartnerType, Role } from "@prisma/client";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import TicketEntryForm from "@/components/tickets/ticket-form";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -27,6 +27,8 @@ export default async function EditTransactionPage({
     ]);
 
     if (!tx) notFound();
+    // Sheet bills are corrected in the Google Sheet; the detail page explains where.
+    if (tx.source === "SHEET") redirect(`/dashboard/tickets/${tx.id}`);
 
     const customerPartners = partners.filter((p) => p.type === PartnerType.CUSTOMER);
     const supplierPartners = partners.filter((p) => p.type === PartnerType.SUPPLIER);

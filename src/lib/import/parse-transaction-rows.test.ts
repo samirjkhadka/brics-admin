@@ -72,6 +72,37 @@ describe("parse-transaction-rows", () => {
         expect(mapped.salesAmount).toBe(263007);
     });
 
+    it("uses this bill's segregate amount, not the whole booking's Sale Amount", () => {
+        const mapped = mapRawRow(
+            {
+                ...LEGACY_ROW,
+                "Sales Bill No": "002",
+                "Sale Amount": "Rs 475,000.00",
+                "Segregate of Sales Amount as per Bill": "Rs 151,625.00",
+                Exempt: "Rs 2,464.90",
+            },
+            2
+        );
+        expect(mapped.salesAmount).toBe(151625);
+    });
+
+    it("reads the current sheet headers", () => {
+        const mapped = mapRawRow(
+            {
+                "Purchase Bill Date (BS)": "2083-04-01",
+                "Purchase Bill Date (AD)": "2026-07-17",
+                "Pax Name": "SOM BAHADUR THAPA MAGAR",
+                PARTY: "SUJAN BASNET",
+                "Sales Bill No": "001",
+                "Sales Date": "2026-07-19",
+            },
+            2
+        );
+        expect(mapped.purchaseDateBS).toBe("2083-04-01");
+        expect(mapped.purchaseDate).toBe("2026-07-17");
+        expect(JSON.parse(String(mapped.passengerNames))[0].name).toBe("SOM BAHADUR THAPA MAGAR");
+    });
+
     it("converts BS sales date when Excel serial represents BS year", () => {
         const mapped = mapRawRow(
             {

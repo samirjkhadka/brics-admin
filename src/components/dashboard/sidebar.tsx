@@ -16,6 +16,7 @@ import {
     Settings,
     ClipboardList,
     Plane,
+    FileSpreadsheet,
 } from "lucide-react";
 import { Role } from "@prisma/client";
 import { LogoutButton } from "@/components/auth/logout-button";
@@ -60,6 +61,9 @@ export default function DashboardSidebar({
                     <NavItem href="/dashboard/tickets/new" icon={<TicketPlus size={18} />} label="New Ticket Entry" isCollapsed={isCollapsed} />
                 )}
                 <NavItem href="/dashboard/tickets" icon={<ListOrdered size={18} />} label="All Transactions" isCollapsed={isCollapsed} />
+                {canEdit && (
+                    <NavItem href="/dashboard/sync" icon={<FileSpreadsheet size={18} />} label="Sheet Sync" isCollapsed={isCollapsed} />
+                )}
                 <NavItem href="/dashboard/calendar" icon={<Calendar size={18} />} label="Travel Calendar" isCollapsed={isCollapsed} />
                 <NavItem href="/dashboard/reports/vat" icon={<FileBarChart size={18} />} label="VAT Report" isCollapsed={isCollapsed} />
                 <NavItem href="/dashboard/reports/balance-confirmation" icon={<ClipboardList size={18} />} label="Balance Confirm" isCollapsed={isCollapsed} />

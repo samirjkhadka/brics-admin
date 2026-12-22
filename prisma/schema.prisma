@@ -57,6 +57,34 @@ enum BillingMode {
   SPLIT
 }
 
+/// Where a bill was entered: in the app, or synced from the owner's Google Sheet.
+enum BillSource {
+  APP
+  SHEET
+}
+
+enum SyncTrigger {
+  MANUAL
+  SCHEDULED
+}
+
+enum SyncStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+enum SyncIssueLevel {
+  ERROR
+  WARNING
+}
+
+enum NameReviewStatus {
+  PENDING
+  SAME
+  DIFFERENT
+}
+
 model User {
   id        String   @id @default(cuid())
   name      String?
@@ -113,8 +141,78 @@ model Partner {
   fiscalBalances    PartnerFiscalBalance[]
   receipts          PaymentReceipt[]
   supplierPayments  SupplierPayment[]
+  aliases           PartnerAlias[]
+  nameReviews       PartnerNameReview[]
 
   @@unique([name, type])
+}
+
+/// Another spelling of a partner's name, confirmed by the owner, used by the sheet sync.
+model PartnerAlias {
+  id        String      @id @default(cuid())
+  type      PartnerType
+  /// Normalized name (upper case, single spaces, no punctuation).
+  aliasKey  String
+  partnerId String
+  partner   Partner     @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@unique([type, aliasKey])
+}
+
+/// A sheet name that looks like an existing partner; the owner decides once whether they are the same.
+model PartnerNameReview {
+  id                 String           @id @default(cuid())
+  type               PartnerType
+  name               String
+  nameKey            String
+  suggestedPartnerId String
+  suggestedPartner   Partner          @relation(fields: [suggestedPartnerId], references: [id], onDelete: Cascade)
+  status             NameReviewStatus @default(PENDING)
+  createdAt          DateTime         @default(now())
+  decidedAt          DateTime?
+  decidedBy          String?
+
+  @@unique([type, nameKey])
+}
+
+/// A partial unique index (migration 20261222120000_sheet_sync) allows only one RUNNING row at a time.
+model SheetSyncRun {
+  id           String           @id @default(cuid())
+  trigger      SyncTrigger
+  status       SyncStatus       @default(RUNNING)
+  startedAt    DateTime         @default(now())
+  finishedAt   DateTime?
+  userName     String?
+  tabsRead     Int              @default(0)
+  rowsRead     Int              @default(0)
+  created      Int              @default(0)
+  updated      Int              @default(0)
+  removed      Int              @default(0)
+  restored     Int              @default(0)
+  unchanged    Int              @default(0)
+  errorCount   Int              @default(0)
+  warningCount Int              @default(0)
+  /// Sum of bill amounts read from the sheet, and of active sheet bills in the app after the sync.
+  sheetTotal   Decimal?         @db.Decimal(14, 2)
+  appTotal     Decimal?         @db.Decimal(14, 2)
+  message      String?
+  issues       SheetSyncIssue[]
+
+  @@index([startedAt])
+}
+
+model SheetSyncIssue {
+  id      String         @id @default(cuid())
+  runId   String
+  run     SheetSyncRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  level   SyncIssueLevel
+  tab     String?
+  row     Int?
+  billNo  String?
+  message String
+
+  @@index([runId])
 }
 
 model PartnerFiscalBalance {
@@ -167,6 +265,18 @@ model Transaction {
   refundStatus      RefundStatus  @default(NONE)
   billingMode       BillingMode   @default(SINGLE)
   bookingGroupId    String?
+  /// VAT on the supplier's invoice (sheet column "Input VAT").
+  inputVatAmount    Decimal       @default(0) @db.Decimal(12, 2)
+  /// Sheet column "PURCHASE BILL DONE": supplier's bill received.
+  purchaseBillDone  Boolean       @default(false)
+  source            BillSource    @default(APP)
+  sheetTab          String?
+  sheetRow          Int?
+  /// Fingerprint of the sheet row's synced fields; a change means the row was edited.
+  sheetRowHash      String?
+  sheetSyncedAt     DateTime?
+  /// Row no longer in the sheet: bill is voided by the sync and restored if the row returns.
+  removedFromSheet  Boolean       @default(false)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
   notificationLogs  NotificationLog[]

@@ -61,6 +61,10 @@ Internal administrative application for **BRICS World Travel and Tours** — tra
 
 Place a Word template at `templates/invoice_template.docx` with docxtemplater placeholders (`{passengerNames}`, `{partyName}`, `{billNo}`, etc.). See `templates/README.md`.
 
+## Google Sheet sync
+
+Bills are entered in the owner's Google Sheet and synced nightly (and on demand from **Sheet Sync**). Setup: [docs/sheet-sync-setup.md](docs/sheet-sync-setup.md).
+
 ## Deployment
 
 Configured for Netlify via `netlify.toml`. Set all environment variables in the Netlify dashboard before deploying.

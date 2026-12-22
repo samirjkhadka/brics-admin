@@ -65,7 +65,14 @@ export default async function TransactionDetailPage({
 
     return (
         <div className="max-w-4xl mx-auto space-y-6 pb-20">
-            {supplierMissing && (
+            {tx.source === "SHEET" && (
+                <div className="bg-sky-50 border border-sky-200 text-sky-900 px-4 py-3 rounded-xl text-sm font-semibold">
+                    {tx.removedFromSheet
+                        ? "This bill's row is no longer in the Google Sheet, so it is voided. It comes back if the row is restored."
+                        : `From the Google Sheet: tab "${tx.sheetTab}", row ${tx.sheetRow}. To change this bill, edit that row and sync.`}
+                </div>
+            )}
+            {supplierMissing && tx.source !== "SHEET" && (
                 <div className="bg-orange-50 border border-orange-200 text-orange-900 px-4 py-3 rounded-xl text-sm font-semibold flex flex-wrap items-center justify-between gap-2">
                     <span>
                         Purchasing partner not updated
@@ -133,7 +140,7 @@ export default async function TransactionDetailPage({
                     Back to Registry
                 </Link>
                 <div className="flex flex-wrap gap-3 justify-end">
-                    {canEdit && !tx.isVoided && (
+                    {canEdit && !tx.isVoided && tx.source !== "SHEET" && (
                         <TransactionActions id={tx.id} salesBillNo={tx.salesBillNo} />
                     )}
                     {canEdit && !tx.isVoided && (receipt || tx.paymentStatus !== "UNPAID") && (

@@ -2,7 +2,7 @@
 
 import db from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { BillingMode, FiscalYearStatus, PartnerType, Role } from "@prisma/client";
+import { BillSource, BillingMode, FiscalYearStatus, PartnerType, Role } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { calculateTax } from "@/lib/utils/calculations";
 import { toDecimal } from "@/lib/utils/decimal";
@@ -411,6 +411,9 @@ export async function updateBooking(id: string, formData: unknown) {
     });
     if (!existing) return { success: false, error: "Transaction not found" };
     if (existing.isVoided) return { success: false, error: "Cannot edit voided transaction" };
+    if (existing.source === BillSource.SHEET) {
+        return { success: false, error: "This bill comes from the Google Sheet. Change it in the sheet, then sync." };
+    }
 
     const parsed = updateBookingSchema.safeParse(formData);
     if (!parsed.success) {
